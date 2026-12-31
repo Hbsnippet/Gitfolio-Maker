@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { accountsEnabled } from "@/lib/accounts";
 
 export function PortfolioFooter({
   githubUrl,
@@ -12,6 +13,11 @@ export function PortfolioFooter({
         <Link href="/" className="hover:text-pf-fg">
           Generator
         </Link>
+        {accountsEnabled() && (
+          <Link href="/dashboard" className="hover:text-pf-fg">
+            Customize yours
+          </Link>
+        )}
         {githubUrl && (
           <a
             href={githubUrl}

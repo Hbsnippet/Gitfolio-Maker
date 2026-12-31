@@ -60,7 +60,13 @@ function initials(name: string) {
   return letters.join("") || name.slice(0, 2).toUpperCase();
 }
 
-export function ProjectList({ projects }: { projects: GithubRepository[] }) {
+export function ProjectList({
+  projects,
+  handPicked = false,
+}: {
+  projects: GithubRepository[];
+  handPicked?: boolean;
+}) {
   const [visibleCount, setVisibleCount] = useState(INITIAL_COUNT);
   const visibleProjects = projects.slice(0, visibleCount);
 
@@ -71,7 +77,9 @@ export function ProjectList({ projects }: { projects: GithubRepository[] }) {
           Featured work
         </h2>
         <p className="mt-3 text-sm leading-6 text-pf-muted">
-          Public repositories, ordered by stars.
+          {handPicked
+            ? "Projects picked by the owner."
+            : "Public repositories, ordered by stars."}
         </p>
       </div>
 
