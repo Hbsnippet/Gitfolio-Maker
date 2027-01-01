@@ -1,4 +1,7 @@
+import { cacheLife, cacheTag } from "next/cache";
+
 export type GithubProfile = {
+  id: number;
   login: string;
   name: string | null;
   avatar_url: string;
@@ -108,6 +111,54 @@ export function normalizeGithubUsername(rawUsername: string) {
   return username;
 }
 
+const FAILURE_DIGEST = "GITHUB_FAILURE";
+
+const FAILURE_MESSAGES: Record<number, string> = {
+  401: "GitHub request failed.",
+  429: "GitHub rate limit exceeded.",
+  500: "GitHub integration is not configured.",
+};
+
+export function githubCacheTag(username: string) {
+  return `github:${username.toLowerCase()}`;
+}
+
+/**
+ * Temporary failures (rate limits, outages) are thrown out of the cached
+ * functions rather than returned, so they are never stored and a failed
+ * refresh cannot replace good data. Next.js hides error messages that cross a
+ * cache boundary in production but keeps `digest`, so the status travels there.
+ */
+function throwUnlessCacheable(failure: GithubFailure) {
+  if (failure.status === 404) return;
+
+  throw Object.assign(new Error(failure.error), {
+    digest: `${FAILURE_DIGEST};${failure.status}`,
+  });
+}
+
+async function readCached<T>(
+  load: Promise<GithubResult<T>>
+): Promise<GithubResult<T>> {
+  try {
+    return await load;
+  } catch (error) {
+    const digest = (error as { digest?: unknown } | null)?.digest;
+
+    if (typeof digest !== "string" || !digest.startsWith(FAILURE_DIGEST)) {
+      throw error;
+    }
+
+    const status = Number(digest.split(";")[1]);
+
+    return {
+      ok: false,
+      status,
+      error: FAILURE_MESSAGES[status] ?? "Unable to reach GitHub.",
+    };
+  }
+}
+
 async function githubRequest(path: string): Promise<Response | GithubFailure> {
   const token = process.env.GITHUB_TOKEN;
 
@@ -169,6 +220,30 @@ export async function getGithubProfile(
     return { ok: false, status: 400, error: "Invalid GitHub username." };
   }
 
+  return readCached(loadProfile(username.toLowerCase()));
+}
+
+async function loadProfile(
+  username: string
+): Promise<GithubResult<GithubProfile>> {
+  "use cache: remote";
+  cacheTag(githubCacheTag(username));
+
+  const result = await fetchProfile(username);
+
+  if (!result.ok) {
+    throwUnlessCacheable(result);
+    cacheLife("minutes");
+    return result;
+  }
+
+  cacheLife("hours");
+  return result;
+}
+
+async function fetchProfile(
+  username: string
+): Promise<GithubResult<GithubProfile>> {
   const response = await githubRequest(
     `/users/${encodeURIComponent(username)}`
   );
@@ -181,13 +256,14 @@ export async function getGithubProfile(
 
   const data: GithubProfilePayload = await response.json();
 
-  if (!data?.login || !data?.avatar_url) {
+  if (!data?.id || !data?.login || !data?.avatar_url) {
     return { ok: false, status: 502, error: "GitHub request failed." };
   }
 
   return {
     ok: true,
     data: {
+      id: data.id,
       login: data.login,
       name: data.name ?? null,
       avatar_url: data.avatar_url,
@@ -226,7 +302,7 @@ function mapRepository(repo: GithubRepoPayload): GithubRepository | null {
   };
 }
 
-async function fetchPublicRepositories(
+export async function listPublicRepositories(
   rawUsername: string
 ): Promise<GithubResult<GithubRepository[]>> {
   const username = normalizeGithubUsername(rawUsername);
@@ -235,6 +311,30 @@ async function fetchPublicRepositories(
     return { ok: false, status: 400, error: "Invalid GitHub username." };
   }
 
+  return readCached(loadRepositories(username.toLowerCase()));
+}
+
+async function loadRepositories(
+  username: string
+): Promise<GithubResult<GithubRepository[]>> {
+  "use cache: remote";
+  cacheTag(githubCacheTag(username));
+
+  const result = await fetchRepositories(username);
+
+  if (!result.ok) {
+    throwUnlessCacheable(result);
+    cacheLife("minutes");
+    return result;
+  }
+
+  cacheLife("hours");
+  return result;
+}
+
+async function fetchRepositories(
+  username: string
+): Promise<GithubResult<GithubRepository[]>> {
   const response = await githubRequest(
     `/users/${encodeURIComponent(username)}/repos?per_page=100&sort=updated&type=owner`
   );
@@ -258,10 +358,6 @@ async function fetchPublicRepositories(
       return mapped ? [mapped] : [];
     }),
   };
-}
-
-export async function listPublicRepositories(rawUsername: string) {
-  return fetchPublicRepositories(rawUsername);
 }
 
 export function selectProjects(
@@ -301,7 +397,7 @@ export function inferLanguages(
 export async function getGithubRepositories(
   rawUsername: string
 ): Promise<GithubResult<GithubRepository[]>> {
-  const result = await fetchPublicRepositories(rawUsername);
+  const result = await listPublicRepositories(rawUsername);
 
   if (!result.ok) return result;
 
@@ -315,9 +411,36 @@ export async function getGithubContributions(
   rawUsername: string
 ): Promise<ContributionWeek[] | null> {
   const username = normalizeGithubUsername(rawUsername);
+
+  if (!username) return null;
+
+  try {
+    return await loadContributions(username.toLowerCase());
+  } catch {
+    // The heatmap is optional, so the page renders without it.
+    return null;
+  }
+}
+
+async function loadContributions(username: string): Promise<ContributionWeek[]> {
+  "use cache: remote";
+  cacheTag(githubCacheTag(username));
+  cacheLife("hours");
+
+  const calendar = await fetchContributions(username);
+
+  // Thrown rather than returned so a failure is not cached.
+  if (!calendar) throw new Error("GitHub contributions are unavailable.");
+
+  return calendar;
+}
+
+async function fetchContributions(
+  username: string
+): Promise<ContributionWeek[] | null> {
   const token = process.env.GITHUB_TOKEN;
 
-  if (!username || !token) return null;
+  if (!token) return null;
 
   try {
     const response = await fetch("https://api.github.com/graphql", {

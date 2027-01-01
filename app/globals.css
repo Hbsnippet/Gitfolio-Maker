@@ -1131,6 +1131,63 @@
     font-size: 13px;
   }
 
+  /* ---------- Dashboard ---------- */
+  .home-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px 20px;
+    background: var(--home-card);
+    border: 1.8px solid var(--home-ink);
+    border-radius: var(--home-wob-2);
+    color: var(--home-ink);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: normal;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .home-btn-main {
+    background: var(--home-hi);
+  }
+
+  .home-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  .home-choice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    background: var(--home-card);
+    border: 1.5px solid var(--home-faint);
+    border-radius: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .home-choice:has(:checked) {
+    border-color: var(--home-ink);
+    box-shadow: 2px 2px 0 var(--home-ink);
+  }
+
+  .home-choice:focus-within {
+    outline: 2px dashed var(--home-pen);
+    outline-offset: 3px;
+  }
+
+  .home-choice:has(:disabled) {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
   /* ---------- Floating "back to top" ---------- */
   .home-top {
     position: fixed;
@@ -1198,6 +1255,16 @@
 
     .home-links a:not(.home-gh) {
       display: none;
+    }
+
+    /* Keeps the two remaining pills beside the logo on narrow phones. */
+    .home-nav .home-links {
+      gap: 12px;
+      font-size: 14px;
+    }
+
+    .home-nav .home-gh {
+      padding-inline: 12px;
     }
 
     .home-note {

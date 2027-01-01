@@ -16,6 +16,8 @@ Gitfolio Maker transforms your GitHub profile and repositories into a clean, per
 - **Responsive Interface** — A polished experience across different screen sizes.
 - **Shareable Portfolio URLs** — Each generated portfolio has its own URL that you can share.
 - **Light and Dark Modes** — Switch the appearance of your generated portfolio.
+- **GitHub Login** — Optionally sign in to save the theme and projects your portfolio opens with.
+- **Cached GitHub Data** — Profiles and repositories are cached for about an hour to stay within GitHub's rate limits.
 - **Modern UI** — A dreamy visual identity with subtle interactions and carefully considered typography.
 
 ## 🛠️ Tech Stack
@@ -25,6 +27,8 @@ Gitfolio Maker transforms your GitHub profile and repositories into a clean, per
 - [TypeScript](https://www.typescriptlang.org/) — Type safety
 - [Tailwind CSS](https://tailwindcss.com/) — Styling
 - [GitHub REST API](https://docs.github.com/en/rest) — Profile and repository data
+- [Auth.js](https://authjs.dev/) — GitHub login
+- [PostgreSQL](https://www.postgresql.org/) and [Drizzle ORM](https://orm.drizzle.team/) — Saved portfolios
 - [Bun](https://bun.sh/) — JavaScript runtime and package manager
 
 ## 🚀 Getting Started
@@ -54,13 +58,7 @@ bun install
 
 **3. Configure environment variables**
 
-Create a `.env.local` file in the project root and add the GitHub token using the environment variable name expected by the server-side GitHub integration in `lib/github.ts`.
-
-```env
-GITHUB_TOKEN=your_github_token
-```
-
-If your implementation uses a different variable name, use that exact name instead.
+Copy `.env.example` to `.env.local` and fill in `GITHUB_TOKEN`. The other variables are only needed for login and saved portfolios.
 
 Keep your token private. Never commit `.env.local` or expose the token through client-side code.
 
@@ -82,22 +80,38 @@ Visit [http://localhost:3000](http://localhost:3000) in your browser.
 4. Explore the generated page and choose a visual theme.
 5. Share your portfolio URL.
 
+### Login and saved portfolios
+
+Portfolios work without an account. When the four account variables below are set, a **Customize** page appears at `/dashboard`:
+
+- Login uses a GitHub OAuth app and asks for the public profile only. The session is an encrypted cookie.
+- Settings are stored in one Postgres table, `portfolios`, keyed by GitHub's numeric user id so that a renamed account keeps its settings.
+- GitHub responses and saved settings are cached with `use cache: remote`. Rate limit errors and outages are never cached. Saving, or pressing **Refresh from GitHub**, clears the affected entries immediately.
+
+To turn it on, create an OAuth app at https://github.com/settings/developers with the callback URL `<your site>/api/auth/callback/github` (`http://localhost:3000/api/auth/callback/github` for local work).
+
+`bun run build` applies database migrations first. For local development run `DATABASE_URL=... bun run db:migrate` once. After editing `lib/db/schema.ts`, run `bun run db:generate` and commit the new file in `drizzle/`.
+
 ## 📁 Project Structure
 
 ```text
 app/
 ├── api/
+│   ├── auth/
 │   ├── embed/
 │   └── github/
 │       └── [username]/
 ├── [username]/
 │   ├── loading.tsx
 │   └── page.tsx
+├── dashboard/
 ├── globals.css
 ├── layout.tsx
 └── page.tsx
 
 components/
+├── dashboard/
+├── home/
 └── portfolio/
     ├── about-section.tsx
     ├── contribution-heatmap.tsx
@@ -107,8 +121,13 @@ components/
     ├── profile-hero.tsx
     └── project-list.tsx
 
+drizzle/          # SQL migrations
 lib/
+├── db/
+├── accounts.ts
+├── auth.ts
 ├── github.ts
+├── portfolios.ts
 └── utils.ts
 ```
 
@@ -118,7 +137,12 @@ lib/
 
 | Variable | Purpose |
 |---|---|
-| `GITHUB_TOKEN` | Server-side GitHub API authentication, if this is the variable name configured in `lib/github.ts`. |
+| `GITHUB_TOKEN` | Server-side GitHub API authentication. Required. |
+| `AUTH_SECRET` | Random string that encrypts login sessions. |
+| `AUTH_GITHUB_ID` | Client ID of the GitHub OAuth app. |
+| `AUTH_GITHUB_SECRET` | Client secret of the GitHub OAuth app. |
+| `DATABASE_URL` | Postgres connection string for saved portfolios. |
+| `DATABASE_URL_UNPOOLED` | Optional direct connection used for migrations. |
 
 Never expose secrets using a `NEXT_PUBLIC_` prefix. Keep environment variables configured on your deployment platform as well as locally.
 

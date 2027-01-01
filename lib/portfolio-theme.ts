@@ -42,6 +42,9 @@ export const PRESET_META: Record<
   },
 };
 
+/** The most projects a portfolio shows, whether hand-picked or automatic. */
+export const MAX_PROJECTS = 24;
+
 export function isPortfolioPreset(value: string | null): value is PortfolioPreset {
   return value !== null && (PORTFOLIO_PRESETS as readonly string[]).includes(value);
 }
@@ -74,12 +77,15 @@ export function readPortfolioPrefs(): {
 /** Apply a preset + mode to the document root and persist it. Client-only. */
 export function applyPortfolioPrefs(preset: PortfolioPreset, mode: PortfolioMode) {
   const root = document.documentElement;
+  const shown = parsePortfolioSnapshot(getPortfolioSnapshot());
   root.dataset.pfTheme = preset;
   root.dataset.pfMode = mode;
 
   try {
-    window.localStorage.setItem(PF_THEME_KEY, preset);
-    window.localStorage.setItem(PF_MODE_KEY, mode);
+    // Only what the visitor changed: on a portfolio with an owner-chosen look,
+    // switching to dark must not also store the owner's preset as theirs.
+    if (preset !== shown.preset) window.localStorage.setItem(PF_THEME_KEY, preset);
+    if (mode !== shown.mode) window.localStorage.setItem(PF_MODE_KEY, mode);
   } catch {
     // Storage may be unavailable (private mode); theme still applies for the session.
   }

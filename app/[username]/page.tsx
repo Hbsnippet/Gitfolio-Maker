@@ -5,6 +5,7 @@ import { AboutSection } from "@/components/portfolio/about-section";
 import { ContributionHeatmap } from "@/components/portfolio/contribution-heatmap";
 import { LanguageList } from "@/components/portfolio/language-list";
 import { PortfolioFooter } from "@/components/portfolio/portfolio-footer";
+import { OwnerTheme } from "@/components/portfolio/owner-theme";
 import { PortfolioShell } from "@/components/portfolio/portfolio-shell";
 import { ProfileHero } from "@/components/portfolio/profile-hero";
 import { ProjectList } from "@/components/portfolio/project-list";
@@ -15,6 +16,8 @@ import {
   listPublicRepositories,
   selectProjects,
 } from "@/lib/github";
+import { MAX_PROJECTS } from "@/lib/portfolio-theme";
+import { getSavedPortfolio, pickProjects } from "@/lib/portfolios";
 
 type PortfolioPageProps = {
   params: Promise<{ username: string }>;
@@ -72,19 +75,23 @@ export default async function PortfolioPage({ params }: PortfolioPageProps) {
   }
 
   const profile = profileResult.data;
-  const [repositoryResult, contributions] = await Promise.all([
+  const [repositoryResult, contributions, saved] = await Promise.all([
     listPublicRepositories(profile.login),
     getGithubContributions(profile.login),
+    getSavedPortfolio(profile.id),
   ]);
   const repositories = repositoryResult.ok ? repositoryResult.data : [];
-  const projects = selectProjects(repositories, 24);
+  const picked = pickProjects(repositories, saved?.projectIds ?? []);
+  const projects =
+    picked.length > 0 ? picked : selectProjects(repositories, MAX_PROJECTS);
   const languages = inferLanguages(repositories);
 
   return (
     <PortfolioShell>
+      {saved && <OwnerTheme preset={saved.preset} mode={saved.mode} />}
       <ProfileHero profile={profile} />
       <AboutSection profile={profile} languages={languages} />
-      <ProjectList projects={projects} />
+      <ProjectList projects={projects} handPicked={picked.length > 0} />
       <LanguageList languages={languages} />
       {contributions && <ContributionHeatmap weeks={contributions} />}
       <PortfolioFooter githubUrl={profile.html_url} />
